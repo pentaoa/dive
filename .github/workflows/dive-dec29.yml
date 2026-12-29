@@ -1,0 +1,22 @@
+name: Check layer analysis
+on:
+  push:
+    branches: [check/cross-layer-hardlink]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: b6861172fa0d4fdb8b612d3b039d397361416a93
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: 1.26.x
+      - run: go test -coverprofile /tmp/coverage.txt $(go list ./... | grep -v '^github.com/wagoodman/dive/cmd/dive/cli$')
+      - run: python3 .github/scripts/coverage.py 25 /tmp/coverage.txt
+      - run: go test ./cmd/dive/cli
+      - run: go vet ./dive

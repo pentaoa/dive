@@ -1,0 +1,35 @@
+name: Compare CLI tests on the same runner
+on:
+  push:
+    branches: [check/compare-hardlink-cli]
+permissions:
+  contents: read
+jobs:
+  cli:
+    runs-on: ubuntu-latest
+    timeout-minutes: 17
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: b6861172fa0d4fdb8b612d3b039d397361416a93
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-go@v6
+        with:
+          go-version: 1.26.x
+      - run: go vet ./dive
+      - name: Compare failures on the same Docker and Podman installations
+        run: |
+          set -eu
+          git show HEAD^:dive/analysis.go > /tmp/base.go
+          printf '{"Replace":{"%s/dive/analysis.go":"/tmp/base.go"}}' "$PWD" > /tmp/base.json
+          run_test () {
+            name="$1"
+            shift
+            go test -count=1 "$@" ./cmd/dive/cli > "/tmp/$name.log" 2>&1 || cat "/tmp/$name.log"
+            grep -E '^[[:space:]]*--- FAIL: ' "/tmp/$name.log" | awk '{print $3}' | sort > "/tmp/$name.failures" || true
+            cat "/tmp/$name.failures"
+          }
+          run_test base -overlay=/tmp/base.json
+          run_test patch
+          diff -u /tmp/base.failures /tmp/patch.failures
